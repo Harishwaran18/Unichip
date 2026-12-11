@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
 from unichip.adapters.base import Diagnostic
 from unichip.providers.base import LLMProvider, OfflineTemplateProvider, ProviderError
+from unichip.spec.physics import ipc2221_width_mm
 from unichip.spec.schema import HardwareSpec
 
 
@@ -165,6 +167,18 @@ def repair_pcb_spec(spec: HardwareSpec, diagnostics: list[Diagnostic]) -> bool:
             if net.trace_width_mm < pcb.min_trace_mm:
                 net.trace_width_mm = pcb.min_trace_mm
                 changed = True
+
+    if "DRC005" in codes:
+        for net in pcb.nets:
+            if net.current_a > 0:
+                required = max(
+                    pcb.min_trace_mm,
+                    ipc2221_width_mm(net.current_a, net.copper_oz, net.temp_rise_c),
+                )
+                if net.trace_width_mm < required:
+                    # Round up: rounding down would leave the net marginally undersized.
+                    net.trace_width_mm = math.ceil(required * 1000) / 1000
+                    changed = True
 
     if "DRC002" in codes:
         changed = _clamp_to_board(spec) or changed

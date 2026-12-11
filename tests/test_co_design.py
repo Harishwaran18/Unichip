@@ -98,3 +98,34 @@ def test_enclosure_too_short_for_stack():
         enclosure=EnclosureSpec(inner_height_mm=4.0, standoff_height_mm=3.0),
     )
     assert "CD004" in _codes(spec)
+
+
+def _thermal_spec(power_w: float, inner_h: float = 12.0) -> HardwareSpec:
+    return HardwareSpec(
+        name="thermal",
+        pcb=PcbSpec(
+            board_width_mm=40,
+            board_height_mm=30,
+            components=[PcbComponent("U1", "IC", "QFN", 20, 15, max_z_mm=1.5)],
+        ),
+        enclosure=EnclosureSpec(inner_height_mm=inner_h, power_dissipation_w=power_w),
+    )
+
+
+def test_thermal_budget_exceeded_is_an_error():
+    codes = _codes(_thermal_spec(power_w=30.0))
+    assert "CD005" in codes
+
+
+def test_thin_thermal_margin_warns():
+    # 40x30 board, 46x36x14 shell -> ~0.0056 m2 -> ~35.7 C/W.
+    # 1.1 W gives ~64 C internal: inside the 60-70 C warning band.
+    issues = validate_co_design(_thermal_spec(power_w=1.1))
+    assert "CD005" not in {i.code for i in issues}
+    assert "CD006" in {i.code for i in issues}
+    assert all(i.severity == "warning" for i in issues if i.code == "CD006")
+
+
+def test_thermal_ok_has_no_issue():
+    codes = _codes(_thermal_spec(power_w=0.1))
+    assert "CD005" not in codes and "CD006" not in codes

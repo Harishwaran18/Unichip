@@ -1,4 +1,4 @@
-.PHONY: help install dev lint format test cov run clean
+.PHONY: help install dev lint format test cov run bench docker clean
 
 help:
 	@echo "UniChip targets:"
@@ -9,6 +9,8 @@ help:
 	@echo "  make test      Run the test suite"
 	@echo "  make cov       Run tests with coverage"
 	@echo "  make run       Run every example design into build/"
+	@echo "  make bench     Run examples and write benchmarks/results.md"
+	@echo "  make docker    Build the container with the open EDA toolchain"
 	@echo "  make clean     Remove build and cache directories"
 
 install:
@@ -18,12 +20,12 @@ dev:
 	python -m pip install -e ".[dev]"
 
 lint:
-	ruff check unichip tests
-	ruff format --check unichip tests
+	ruff check unichip tests scripts
+	ruff format --check unichip tests scripts
 
 format:
-	ruff format unichip tests
-	ruff check --fix unichip tests
+	ruff format unichip tests scripts
+	ruff check --fix unichip tests scripts
 
 test:
 	pytest -q
@@ -36,6 +38,12 @@ run:
 		echo "== $$spec"; \
 		unichip run "$$spec" -o "build/$$(basename $$spec .yaml)" || exit 1; \
 	done
+
+bench:
+	python3 scripts/benchmark.py
+
+docker:
+	docker build -t unichip:dev .
 
 clean:
 	rm -rf build dist .pytest_cache .ruff_cache .coverage htmlcov

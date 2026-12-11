@@ -254,12 +254,25 @@ module {spec.module_name} (
 endmodule
 """
 
-    # Generic registered output fallback matching arbitrary SiliconSpec ports
-    out_resets = [
-        f"            {p.name} <= {p.width}'d0;" for p in spec.ports if p.direction == "output"
+    # Generic registered fallback: pass through a width-matched input when one
+    # exists, otherwise count. Driving constants would synthesise away to zero
+    # cells, which hides real timing and area.
+    outputs = [p for p in spec.ports if p.direction == "output"]
+    inputs = [
+        p
+        for p in spec.ports
+        if p.direction == "input" and p.name not in {spec.clock_port, spec.reset_port}
     ]
+    out_resets = [f"            {p.name} <= {p.width}'d0;" for p in outputs]
     reset_body = "\n".join(out_resets) if out_resets else "            // No output ports"
-    step_body = reset_body
+    steps = []
+    for out in outputs:
+        source = next((i for i in inputs if i.width == out.width), None)
+        if source is not None:
+            steps.append(f"            {out.name} <= {source.name};")
+        else:
+            steps.append(f"            {out.name} <= {out.name} + 1'b1;")
+    step_body = "\n".join(steps) if steps else "            // No output ports"
 
     return f"""{banner}
 module {spec.module_name} (

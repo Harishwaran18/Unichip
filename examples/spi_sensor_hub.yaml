@@ -97,6 +97,7 @@ pcb:
       is_power: true
       voltage_v: 3.3
       trace_width_mm: 0.5
+      current_a: 0.08
     - name: GND
       nodes: ["U1.2", "C1.2", "J1.2"]
       is_power: true
@@ -136,3 +137,6 @@ enclosure:
   material: PETG
   ventilation_slots: true
   standoff_height_mm: 3.0
+  power_dissipation_w: 0.4
+  ambient_c: 25
+  max_internal_c: 70

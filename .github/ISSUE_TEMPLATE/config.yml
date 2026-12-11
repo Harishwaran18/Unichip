@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/Harishwaran18/Unichip/blob/main/docs/ARCHITECTURE.md
+    about: How the engine, adapters, and repair loop work.
+  - name: Verification matrix
+    url: https://github.com/Harishwaran18/Unichip/blob/main/docs/verification.md
+    about: Every diagnostic code and the tool that produces it.

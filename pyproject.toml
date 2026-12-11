@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "unichip"
-version = "0.2.0"
+version = "0.3.0"
 description = "Autonomous, physics-verified AI hardware engineering for VLSI Silicon, PCB Layout, and 3D CAD"
 readme = "README.md"
 license = {text = "Apache-2.0"}

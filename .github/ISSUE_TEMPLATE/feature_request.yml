@@ -1,0 +1,44 @@
+name: Feature or adapter request
+description: Propose a new check, generator, template, or tool adapter.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Silicon / VLSI (RTL, synthesis, STA)
+        - PCB (ERC/DRC, netlist, fabrication)
+        - 3D CAD (enclosure, thermal, STEP)
+        - Engine (repair loop, reporting, CLI)
+        - Tooling / CI / docs
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can't you verify or generate today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: A new diagnostic code, adapter, spec field, or CLI flag.
+    validations:
+      required: true
+  - type: textarea
+    id: physics
+    attributes:
+      label: Is there a published rule or formula behind it?
+      description: Link the standard, paper, or datasheet. UniChip prefers traceable equations over heuristics.
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Would you like to implement it?
+      options:
+        - label: I can open a pull request
+        - label: I can help with tests
+        - label: I can help with docs

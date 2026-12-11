@@ -176,6 +176,15 @@ def _status(passed: bool, use_color: bool) -> str:
     return _color("PASS", "32;1", use_color) if passed else _color("FAIL", "31;1", use_color)
 
 
+def _display_path(path: str | Path) -> str:
+    """Shorten a path to cwd-relative when it lives inside the working tree."""
+    candidate = Path(path)
+    try:
+        return str(candidate.relative_to(Path.cwd()))
+    except ValueError:
+        return str(candidate)
+
+
 def _print_report(report, use_color: bool, out_dir: Path) -> None:
     print(f"\nUniChip sign-off — {report.project_name}")
     print("=" * 60)
@@ -202,8 +211,8 @@ def _print_report(report, use_color: bool, out_dir: Path) -> None:
             print(f"   - [{d.code}] {d.message}")
     print("\n  artifacts:")
     for key, path in report.artifacts.items():
-        print(f"   - {key:<18} {path}")
-    print(f"\n  full report: {out_dir / 'REPORT.md'}")
+        print(f"   - {key:<18} {_display_path(path)}")
+    print(f"\n  full report: {_display_path(out_dir / 'REPORT.md')}")
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
@@ -219,6 +228,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         max_iterations=args.max_iterations,
         provider=provider,
         liberty_path=args.liberty,
+        strict=args.strict,
     )
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
@@ -319,6 +329,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--provider", default="auto", help="auto | offline | openai | anthropic.")
     run.add_argument("--liberty", default=None, help="Liberty file for OpenSTA sign-off.")
     run.add_argument("--json", action="store_true", help="Emit the machine-readable report.")
+    run.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat warnings as blocking so only a zero-warning run signs off.",
+    )
     run.set_defaults(func=_cmd_run)
 
     validate = sub.add_parser("validate", help="Validate a spec against the Co-Design Bus.")

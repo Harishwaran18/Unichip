@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from unichip.adapters.cad3d import verify_stl_watertight
+from unichip.adapters.cad3d import Cad3DVerifier, verify_stl_watertight
 from unichip.adapters.ngspice import SpiceStaticChecker
 from unichip.adapters.pcb import PcbNetlistVerifier
 from unichip.adapters.vlsi import (
@@ -17,6 +17,7 @@ from unichip.adapters.vlsi import (
     parse_iverilog_output,
     parse_verilator_output,
 )
+from unichip.generators.cad3d import generate_enclosure_artifacts
 from unichip.generators.silicon import generate_silicon_artifacts
 from unichip.spec.schema import (
     MountingHole,
@@ -25,6 +26,7 @@ from unichip.spec.schema import (
     PcbSpec,
     PortSpec,
     SiliconSpec,
+    load_spec,
 )
 
 
@@ -212,3 +214,165 @@ def test_generated_rtl_passes_real_eda_toolchain(tmp_path):
     assert synth.passed
     assert synth.metrics.get("cell_count", 0) > 0
     assert netlist.exists()
+
+
+def test_rtl_static_flags_multiple_drivers(tmp_path):
+    rtl = tmp_path / "multi.sv"
+    rtl.write_text(
+        "module multi(input logic clk, input logic a, output logic q);\n"
+        "  always_ff @(posedge clk) q <= a;\n"
+        "  always_ff @(posedge clk) q <= ~a;\n"
+        "endmodule\n",
+        encoding="utf-8",
+    )
+    result = RtlStaticAnalyzer().verify(rtl)
+    assert not result.passed
+    assert "RTL008" in {d.code for d in result.diagnostics}
+
+
+def test_rtl_static_warns_on_case_without_default(tmp_path):
+    rtl = tmp_path / "latchy.sv"
+    rtl.write_text(
+        "module latchy(input logic [1:0] sel, output logic q);\n"
+        "  always_comb begin\n"
+        "    case (sel)\n"
+        "      2'd0: q = 1'b0;\n"
+        "      2'd1: q = 1'b1;\n"
+        "    endcase\n"
+        "  end\n"
+        "endmodule\n",
+        encoding="utf-8",
+    )
+    result = RtlStaticAnalyzer().verify(rtl)
+    assert result.passed  # a warning must not block sign-off
+    warnings = [d for d in result.diagnostics if d.severity == "warning"]
+    assert [d.code for d in warnings] == ["RTL009"]
+
+
+def test_rtl_static_flags_undriven_output(tmp_path):
+    rtl = tmp_path / "undriven.sv"
+    rtl.write_text(
+        "module undriven(input logic a, output logic q);\n  logic unused;\nendmodule\n",
+        encoding="utf-8",
+    )
+    result = RtlStaticAnalyzer().verify(rtl)
+    assert not result.passed
+    assert "RTL010" in {d.code for d in result.diagnostics}
+
+
+def test_pcb_ipc_current_capacity(tmp_path):
+    pcb = PcbSpec(
+        board_width_mm=40,
+        board_height_mm=30,
+        components=[PcbComponent("U1", "IC", "QFN", 15, 15, width_mm=4, height_mm=4)],
+        nets=[
+            PcbNet(
+                "PWR",
+                ["U1.1", "U1.2"],
+                is_power=True,
+                trace_width_mm=0.25,
+                current_a=2.0,
+            )
+        ],
+    )
+    result = PcbNetlistVerifier().verify(pcb)
+    assert not result.passed
+    diag = next(d for d in result.diagnostics if d.code == "DRC005")
+    assert "IPC-2221" in diag.message
+    assert result.metrics["max_required_trace_mm"] == pytest.approx(0.781, abs=0.01)
+
+
+def test_pcb_duplicate_reference_and_hole_spacing():
+    pcb = PcbSpec(
+        board_width_mm=40,
+        board_height_mm=30,
+        components=[
+            PcbComponent("U1", "IC", "QFN", 15, 15, width_mm=4, height_mm=4, pins=["1", "2"]),
+            PcbComponent("U1", "IC", "QFN", 25, 15, width_mm=4, height_mm=4, pins=["1", "2"]),
+        ],
+        nets=[PcbNet("N1", ["U1.1", "U1.2"], trace_width_mm=0.25)],
+        mounting_holes=[
+            MountingHole(2, 2, 3.2),
+            MountingHole(5.2, 2, 3.2),
+        ],
+    )
+    codes = {d.code for d in PcbNetlistVerifier().verify(pcb).diagnostics}
+    assert "ERC006" in codes
+    assert "DRC006" in codes
+
+
+def test_generated_enclosure_volume_matches_analytic(tmp_path, examples_dir):
+    spec = load_spec(examples_dir / "pwm_led.yaml")
+    artifacts = generate_enclosure_artifacts(spec.pcb, spec.enclosure, spec.name, tmp_path)
+    ok, metrics, msg = verify_stl_watertight(artifacts["stl"])
+    assert ok, msg
+    assert metrics["volume_mm3"] == pytest.approx(7056.0, rel=0.01)
+
+    result = Cad3DVerifier().verify(artifacts["stl"], spec.pcb, spec.enclosure)
+    assert result.passed, [d.message for d in result.diagnostics]
+    assert result.metrics["volume_error_pct"] < 2.0
+
+
+def _write_cube_stl(path, size: float) -> None:
+    v = [
+        (0, 0, 0),
+        (size, 0, 0),
+        (size, size, 0),
+        (0, size, 0),
+        (0, 0, size),
+        (size, 0, size),
+        (size, size, size),
+        (0, size, size),
+    ]
+    faces = [
+        (0, 2, 1),
+        (0, 3, 2),
+        (4, 5, 6),
+        (4, 6, 7),
+        (0, 1, 5),
+        (0, 5, 4),
+        (1, 2, 6),
+        (1, 6, 5),
+        (2, 3, 7),
+        (2, 7, 6),
+        (3, 0, 4),
+        (3, 4, 7),
+    ]
+    lines = ["solid cube"]
+    for tri in faces:
+        lines += ["  facet normal 0 0 0", "    outer loop"]
+        lines += [f"      vertex {v[i][0]} {v[i][1]} {v[i][2]}" for i in tri]
+        lines += ["    endloop", "  endfacet"]
+    lines.append("endsolid cube")
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def test_cad3d_rejects_wrong_enclosure_volume(tmp_path, examples_dir):
+    spec = load_spec(examples_dir / "pwm_led.yaml")
+    stl = tmp_path / "wrong.stl"
+    _write_cube_stl(stl, 10.0)
+    result = Cad3DVerifier().verify(stl, spec.pcb, spec.enclosure)
+    codes = {d.code for d in result.diagnostics}
+    assert not result.passed
+    assert "CAD003" in codes
+
+
+def test_generic_template_synthesises_real_logic(tmp_path):
+    spec = SiliconSpec(
+        module_name="generic_top",
+        clock_mhz=25.0,
+        template="generic",
+        ports=[
+            PortSpec("enable", "input", 1),
+            PortSpec("drive", "output", 1),
+        ],
+    )
+    files = generate_silicon_artifacts(spec, tmp_path)
+    source = files["rtl"].read_text()
+    assert "drive <= enable;" in source
+
+    if shutil.which("yosys") is None:
+        pytest.skip("yosys not installed")
+    synth = YosysAdapter().verify(files["rtl"], spec.module_name)
+    assert synth.passed
+    assert synth.metrics.get("cell_count", 0) > 0
