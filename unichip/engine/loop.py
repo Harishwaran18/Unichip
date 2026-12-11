@@ -233,6 +233,7 @@ def execute_design_loop(
 ) -> DesignRunReport:
     """Execute full Generate -> Verify -> Auto-Repair loop and write sign-off reports."""
     started = time.monotonic()
+    out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     active_provider = provider or select_provider(provider_name)
     co_issues = validate_co_design(spec)

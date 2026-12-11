@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from unichip.engine.loop import DesignRunReport, execute_design_loop
 from unichip.providers.base import OfflineTemplateProvider
@@ -86,3 +87,13 @@ def test_design_run_report_defaults():
     report = DesignRunReport(project_name="x", passed=True, iterations=1, provider="offline")
     assert report.executed_checks == []
     assert "PASS" in report.to_markdown()
+
+
+def test_relative_output_dir_is_safe(tmp_path, pwm_spec_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    report = execute_design_loop(
+        load_spec(pwm_spec_path), Path("build/relative"), provider=OfflineTemplateProvider()
+    )
+    assert report.passed, [d.message for r in report.results for d in r.diagnostics]
+    assert all(Path(path).is_absolute() for path in report.artifacts.values())
+    assert (tmp_path / "build" / "relative" / "REPORT.md").exists()

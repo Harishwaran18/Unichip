@@ -208,6 +208,7 @@ class VerilatorAdapter:
     """Adapter for `verilator --lint-only -Wall`."""
 
     def verify(self, rtl_path: Path) -> VerificationResult:
+        rtl_path = rtl_path.resolve()
         exe = find_tool("verilator")
         if exe is None:
             return VerificationResult(
@@ -248,6 +249,7 @@ class IcarusVerilogAdapter:
     """Adapter for `iverilog` + `vvp` simulation."""
 
     def verify(self, rtl_path: Path, tb_path: Path) -> VerificationResult:
+        rtl_path, tb_path = rtl_path.resolve(), tb_path.resolve()
         iverilog = find_tool("iverilog")
         vvp = find_tool("vvp")
         if iverilog is None or vvp is None:
@@ -297,6 +299,9 @@ class YosysAdapter:
     def verify(
         self, rtl_path: Path, top_module: str, write_netlist: Path | None = None
     ) -> VerificationResult:
+        rtl_path = rtl_path.resolve()
+        if write_netlist is not None:
+            write_netlist = write_netlist.resolve()
         exe = find_tool("yosys")
         if exe is None:
             return VerificationResult(
@@ -344,6 +349,7 @@ class OpenSTAAdapter:
     """Adapter for OpenSTA static timing analysis."""
 
     def verify(self, sdc_path: Path, tcl_path: Path) -> VerificationResult:
+        sdc_path, tcl_path = sdc_path.resolve(), tcl_path.resolve()
         exe = find_tool("sta")
         if exe is None:
             return VerificationResult(
