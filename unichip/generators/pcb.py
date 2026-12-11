@@ -233,6 +233,7 @@ def generate_pcb_artifacts(pcb: PcbSpec, project_name: str, out_dir: Path) -> di
 
 def export_fabrication_outputs(pcb_path: Path, out_dir: Path) -> dict[str, object]:
     """Run `kicad-cli` to produce Gerbers, drill files, and placement data."""
+    pcb_path = Path(pcb_path).resolve()
     exe = find_tool("kicad-cli")
     if exe is None:
         return {"available": False, "reason": "kicad-cli not installed on PATH", "outputs": []}
