@@ -1,0 +1,81 @@
+name: pcb_repair_demo
+version: 0.1.0
+summary: Intentionally broken PCB that exercises every deterministic auto-repair rule.
+
+pcb:
+  board_width_mm: 40
+  board_height_mm: 30
+  thickness_mm: 1.6
+  layers: 2
+  min_trace_mm: 0.15
+  min_clearance_mm: 0.2
+  mounting_holes:
+    - x_mm: 36.5
+      y_mm: 26.5
+      drill_mm: 3.2
+  components:
+    - ref: U1
+      value: MCU
+      footprint: QFN-8
+      x_mm: 1
+      y_mm: 1
+      width_mm: 8
+      height_mm: 8
+      max_z_mm: 1.6
+      pins: ["1", "2", "3", "4", "5", "6", "7", "8"]
+      is_ic: true
+    - ref: R1
+      value: 10k
+      footprint: "0603"
+      x_mm: 20
+      y_mm: 10
+      width_mm: 2
+      height_mm: 1.2
+      max_z_mm: 0.6
+      pins: ["1", "2"]
+    - ref: R2
+      value: 10k
+      footprint: "0603"
+      x_mm: 20.5
+      y_mm: 10
+      width_mm: 2
+      height_mm: 1.2
+      max_z_mm: 0.6
+      pins: ["1", "2"]
+    - ref: C1
+      value: 100nF
+      footprint: "0603"
+      x_mm: 30
+      y_mm: 20
+      width_mm: 2
+      height_mm: 1.2
+      max_z_mm: 0.6
+      pins: ["1", "2"]
+    - ref: D1
+      value: LED
+      footprint: "0805"
+      x_mm: 35
+      y_mm: 25
+      width_mm: 2
+      height_mm: 1.6
+      max_z_mm: 1.2
+      pins: ["1", "2"]
+  nets:
+    - name: VCC
+      nodes: ["U1.1", "R1.1"]
+      is_power: true
+      voltage_v: 3.3
+      trace_width_mm: 0.1
+    - name: GND
+      nodes: ["U1.2", "C1.1"]
+      is_power: true
+      voltage_v: 0.0
+    - name: SIG
+      nodes: ["R1.2", "R2.1"]
+      voltage_v: 3.3
+    - name: LED_A
+      nodes: ["R2.2", "D1.1"]
+      voltage_v: 3.3
+    - name: GND_B
+      nodes: ["C1.2", "D1.2"]
+      voltage_v: 0.0

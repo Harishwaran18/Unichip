@@ -1,0 +1,30 @@
+name: uart_console
+version: 0.1.0
+summary: Silicon-only UART transmitter block targeting SKY130.
+
+silicon:
+  module_name: uart_tx
+  clock_mhz: 25
+  clock_port: clk
+  reset_port: rst_n
+  reset_active_low: true
+  target_pdk: sky130
+  template: uart_tx
+  description: 8N1 UART transmitter, 16 clocks per bit.
+  ports:
+    - name: tx_data
+      direction: input
+      width: 8
+      voltage_v: 3.3
+    - name: tx_start
+      direction: input
+      width: 1
+      voltage_v: 3.3
+    - name: tx_out
+      direction: output
+      width: 1
+      voltage_v: 3.3
+    - name: tx_busy
+      direction: output
+      width: 1
+      voltage_v: 3.3

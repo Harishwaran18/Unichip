@@ -1,0 +1,88 @@
+"""End-to-end closed-loop engine tests."""
+
+from __future__ import annotations
+
+import json
+
+from unichip.engine.loop import DesignRunReport, execute_design_loop
+from unichip.providers.base import OfflineTemplateProvider
+from unichip.spec.schema import HardwareSpec, PortSpec, SiliconSpec, load_spec
+
+
+def test_full_stack_design_passes(tmp_path, pwm_spec_path):
+    spec = load_spec(pwm_spec_path)
+    report = execute_design_loop(spec, tmp_path, provider=OfflineTemplateProvider())
+
+    assert report.passed, [d.message for r in report.results for d in r.diagnostics]
+    assert report.iterations >= 1
+    assert report.provider == "offline-template"
+    assert {"rtl", "testbench", "sdc", "pcb", "netlist", "bom", "stl", "cadquery_script"} <= set(
+        report.artifacts
+    )
+    assert (tmp_path / "REPORT.md").read_text().startswith("# UniChip Sign-Off Report")
+    assert (tmp_path / "report.json").exists()
+
+
+def test_silicon_only_design_passes(tmp_path, examples_dir):
+    spec = load_spec(examples_dir / "uart_console.yaml")
+    report = execute_design_loop(spec, tmp_path, provider=OfflineTemplateProvider())
+    assert report.passed
+    assert "pcb" not in report.artifacts
+    stages = {r.stage for r in report.executed_checks}
+    assert "lint" in stages and "sim" in stages and "synth" in stages
+
+
+def test_co_design_error_short_circuits(tmp_path):
+    spec = HardwareSpec(
+        name="broken",
+        silicon=SiliconSpec(
+            module_name="broken",
+            ports=[PortSpec("a", "input"), PortSpec("a", "output")],
+        ),
+    )
+    report = execute_design_loop(spec, tmp_path, provider=OfflineTemplateProvider())
+    assert not report.passed
+    assert report.iterations == 0
+    assert report.artifacts == {}
+    assert any(i.code == "SI003" for i in report.co_design_issues)
+
+
+def test_repair_loop_recovers_broken_pcb(tmp_path, examples_dir):
+    spec = load_spec(examples_dir / "pcb_repair_demo.yaml")
+    report = execute_design_loop(spec, tmp_path, provider=OfflineTemplateProvider())
+    assert report.passed
+    assert report.iterations >= 2
+
+
+def test_report_serialization_is_json_safe(tmp_path, pwm_spec_path):
+    report = execute_design_loop(
+        load_spec(pwm_spec_path), tmp_path, provider=OfflineTemplateProvider()
+    )
+    payload = json.loads(json.dumps(report.to_dict()))
+    assert payload["project_name"] == "pwm_led"
+    assert len(payload["results"]) == len(report.results)
+    for result in payload["results"]:
+        assert len(result["raw_log"]) <= 4100
+
+
+def test_report_markdown_lists_checks(tmp_path, pwm_spec_path):
+    report = execute_design_loop(
+        load_spec(pwm_spec_path), tmp_path, provider=OfflineTemplateProvider()
+    )
+    markdown = report.to_markdown()
+    assert "| Tool | Stage | Mode | Status |" in markdown
+    assert "PASS" in markdown
+    assert "Generated Artifacts" in markdown
+
+
+def test_verification_suite_runs_static_checks(tmp_path, pwm_spec_path):
+    spec = load_spec(pwm_spec_path)
+    report = execute_design_loop(spec, tmp_path, provider=OfflineTemplateProvider())
+    tools = {r.tool_name for r in report.results}
+    assert {"rtl_static_analyzer", "pcb_netlist_verifier", "cad3d_verifier"} <= tools
+
+
+def test_design_run_report_defaults():
+    report = DesignRunReport(project_name="x", passed=True, iterations=1, provider="offline")
+    assert report.executed_checks == []
+    assert "PASS" in report.to_markdown()

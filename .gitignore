@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# VLSI / EDA Simulation & Physical Artifacts
+obj_dir/
+sim_build/
+*.vcd
+*.fst
+*.ghw
+*.vvp
+*.log
+*.rpt
+*.gds
+*.gds.gz
+*.lef
+*.def
+*.spef
+*.sdf
+*.sdc.bak
+runs/
+openlane_runs/
+
+# PCB / KiCad Temporary & Lock Files
+*-backups/
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.lck
+~*.lck
+fp-info-cache
+
+# 3D CAD / Mesh Exports (uncomment if tracking generated models)
+*.stl
+*.3mf
+*.step
+*.stp
+
+# Test / coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Build outputs
+build/
+
+# Environment & OS
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
