@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip ruff
+      - name: Ruff lint
+        run: ruff check unichip tests
+      - name: Ruff format check
+        run: ruff format --check unichip tests
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install open-source EDA toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog verilator yosys
+      - name: Install UniChip
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Unit + integration tests
+        run: pytest --cov=unichip --cov-report=term-missing
+      - name: Toolchain report
+        run: unichip doctor
+
+  smoke:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install open-source EDA toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog verilator yosys
+      - run: pip install -e .
+      - name: Verify every example design
+        run: |
+          set -e
+          for spec in examples/*.yaml; do
+            echo "::group::unichip run $spec"
+            unichip run "$spec" -o "build/$(basename "$spec" .yaml)"
+            echo "::endgroup::"
+          done
+      - name: Upload sign-off reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unichip-reports
+          path: build/**/REPORT.md
+          if-no-files-found: warn

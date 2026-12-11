@@ -1,0 +1,139 @@
+name: pwm_led
+version: 0.1.0
+summary: 8-bit PWM LED controller with a 2-layer carrier board and PETG enclosure.
+
+silicon:
+  module_name: pwm_led
+  clock_mhz: 50
+  clock_port: clk
+  reset_port: rst_n
+  reset_active_low: true
+  target_pdk: sky130
+  template: pwm_ctrl
+  description: 8-bit PWM generator with enable and duty-cycle inputs.
+  ports:
+    - name: enable
+      direction: input
+      width: 1
+      voltage_v: 3.3
+    - name: duty
+      direction: input
+      width: 8
+      voltage_v: 3.3
+    - name: pwm_out
+      direction: output
+      width: 1
+      voltage_v: 3.3
+
+pcb:
+  board_width_mm: 40
+  board_height_mm: 30
+  thickness_mm: 1.6
+  layers: 2
+  min_trace_mm: 0.15
+  min_clearance_mm: 0.2
+  mounting_holes:
+    - x_mm: 3.5
+      y_mm: 3.5
+      drill_mm: 3.2
+    - x_mm: 36.5
+      y_mm: 3.5
+      drill_mm: 3.2
+    - x_mm: 3.5
+      y_mm: 26.5
+      drill_mm: 3.2
+    - x_mm: 36.5
+      y_mm: 26.5
+      drill_mm: 3.2
+  components:
+    - ref: U1
+      value: PWM_CTRL
+      footprint: QFN-8
+      x_mm: 12
+      y_mm: 15
+      width_mm: 8
+      height_mm: 8
+      max_z_mm: 2.0
+      pins: ["1", "2", "3", "4", "5", "6", "7", "8"]
+      is_ic: true
+      has_decoupling: true
+    - ref: C1
+      value: 100nF
+      footprint: "0603"
+      x_mm: 12
+      y_mm: 22
+      width_mm: 2
+      height_mm: 1.2
+      max_z_mm: 0.6
+      pins: ["1", "2"]
+    - ref: R1
+      value: 330R
+      footprint: "0603"
+      x_mm: 26
+      y_mm: 15
+      width_mm: 2
+      height_mm: 1.2
+      max_z_mm: 0.6
+      pins: ["1", "2"]
+    - ref: D1
+      value: LED_GREEN
+      footprint: "0805"
+      x_mm: 32
+      y_mm: 15
+      width_mm: 2.4
+      height_mm: 1.6
+      max_z_mm: 1.2
+      pins: ["1", "2"]
+    - ref: J1
+      value: HEADER_1x6
+      footprint: PinHeader_1x06
+      x_mm: 33
+      y_mm: 21
+      width_mm: 5
+      height_mm: 5
+      max_z_mm: 2.5
+      pins: ["1", "2", "3", "4", "5", "6"]
+  nets:
+    - name: VCC
+      nodes: ["U1.1", "C1.1", "J1.1"]
+      is_power: true
+      voltage_v: 3.3
+      trace_width_mm: 0.5
+    - name: GND
+      nodes: ["U1.2", "C1.2", "D1.2", "J1.2"]
+      is_power: true
+      voltage_v: 0.0
+      trace_width_mm: 0.5
+    - name: PWM
+      nodes: ["U1.3", "R1.1"]
+      voltage_v: 3.3
+    - name: LED_A
+      nodes: ["R1.2", "D1.1"]
+      voltage_v: 3.3
+    - name: EN
+      nodes: ["U1.4", "J1.3"]
+      voltage_v: 3.3
+    - name: DUTY
+      nodes: ["U1.5", "J1.4"]
+      voltage_v: 3.3
+    - name: CLK
+      nodes: ["U1.6", "J1.5"]
+      voltage_v: 3.3
+    - name: RST
+      nodes: ["U1.7", "J1.6"]
+      voltage_v: 3.3
+  pin_map:
+    enable: EN
+    duty: DUTY
+    pwm_out: PWM
+    clk: CLK
+    rst_n: RST
+
+enclosure:
+  enabled: true
+  wall_thickness_mm: 2.0
+  clearance_mm: 1.0
+  inner_height_mm: 12.0
+  material: PETG
+  ventilation_slots: true
+  standoff_height_mm: 3.0
