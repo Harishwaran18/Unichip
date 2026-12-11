@@ -86,3 +86,30 @@ def test_version_flag(capsys):
         main(["--version"])
     assert exc.value.code == 0
     assert "unichip" in capsys.readouterr().out
+
+
+def test_run_strict_flag_fails_on_warnings(tmp_path):
+    spec = tmp_path / "warn.yaml"
+    spec.write_text(
+        "name: warn_only\n"
+        "pcb:\n"
+        "  board_width_mm: 40\n"
+        "  board_height_mm: 30\n"
+        "  components:\n"
+        "    - ref: U1\n"
+        "      value: IC\n"
+        "      footprint: QFN\n"
+        "      x_mm: 20\n"
+        "      y_mm: 15\n"
+        "      width_mm: 4\n"
+        "      height_mm: 4\n"
+        "      is_ic: true\n"
+        "      has_decoupling: false\n"
+        "  nets:\n"
+        "    - name: N1\n"
+        "      nodes: [U1.1, U1.2]\n"
+        "      trace_width_mm: 0.25\n",
+        encoding="utf-8",
+    )
+    assert main(["run", str(spec), "-o", str(tmp_path / "a")]) == 0
+    assert main(["run", str(spec), "-o", str(tmp_path / "b"), "--strict"]) == 1

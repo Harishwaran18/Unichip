@@ -69,6 +69,9 @@ class PcbNet:
     is_power: bool = False
     voltage_v: float | None = None
     trace_width_mm: float = 0.25
+    current_a: float = 0.0
+    copper_oz: float = 1.0
+    temp_rise_c: float = 10.0
 
 
 @dataclass
@@ -98,6 +101,9 @@ class EnclosureSpec:
     material: str = "PETG"
     ventilation_slots: bool = True
     standoff_height_mm: float = 3.0
+    power_dissipation_w: float = 0.0
+    ambient_c: float = 25.0
+    max_internal_c: float = 70.0
 
 
 @dataclass
@@ -322,6 +328,9 @@ def spec_from_dict(data: dict[str, Any]) -> HardwareSpec:
                 is_power=bool(n.get("is_power", False)),
                 voltage_v=float(n["voltage_v"]) if n.get("voltage_v") is not None else None,
                 trace_width_mm=float(n.get("trace_width_mm", 0.25)),
+                current_a=float(n.get("current_a", 0.0)),
+                copper_oz=float(n.get("copper_oz", 1.0)),
+                temp_rise_c=float(n.get("temp_rise_c", 10.0)),
             )
             for n in p_raw.get("nets", [])
         ]
@@ -349,6 +358,9 @@ def spec_from_dict(data: dict[str, Any]) -> HardwareSpec:
             material=str(e_raw.get("material", "PETG")),
             ventilation_slots=bool(e_raw.get("ventilation_slots", True)),
             standoff_height_mm=float(e_raw.get("standoff_height_mm", 3.0)),
+            power_dissipation_w=float(e_raw.get("power_dissipation_w", 0.0)),
+            ambient_c=float(e_raw.get("ambient_c", 25.0)),
+            max_internal_c=float(e_raw.get("max_internal_c", 70.0)),
         )
 
     return HardwareSpec(

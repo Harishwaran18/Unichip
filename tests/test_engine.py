@@ -97,3 +97,60 @@ def test_relative_output_dir_is_safe(tmp_path, pwm_spec_path, monkeypatch):
     assert report.passed, [d.message for r in report.results for d in r.diagnostics]
     assert all(Path(path).is_absolute() for path in report.artifacts.values())
     assert (tmp_path / "build" / "relative" / "REPORT.md").exists()
+
+
+def test_strict_mode_blocks_on_warnings(tmp_path):
+    from unichip.spec.schema import PcbComponent, PcbNet, PcbSpec
+
+    spec = HardwareSpec(
+        name="warn_only",
+        pcb=PcbSpec(
+            board_width_mm=40,
+            board_height_mm=30,
+            components=[
+                PcbComponent(
+                    "U1",
+                    "IC",
+                    "QFN",
+                    20,
+                    15,
+                    width_mm=4,
+                    height_mm=4,
+                    is_ic=True,
+                    has_decoupling=False,
+                )
+            ],
+            nets=[PcbNet("N1", ["U1.1", "U1.2"], trace_width_mm=0.25)],
+        ),
+    )
+    relaxed = execute_design_loop(spec, tmp_path / "relaxed", provider=OfflineTemplateProvider())
+    assert relaxed.passed
+
+    strict = execute_design_loop(
+        spec, tmp_path / "strict", provider=OfflineTemplateProvider(), strict=True
+    )
+    assert not strict.passed
+    assert any("Strict mode" in note for note in strict.notes)
+
+
+def test_strict_mode_blocks_co_design_warning(tmp_path):
+    from unichip.spec.schema import EnclosureSpec, PcbComponent, PcbSpec
+
+    spec = HardwareSpec(
+        name="thermal_warn",
+        pcb=PcbSpec(
+            board_width_mm=40,
+            board_height_mm=30,
+            components=[PcbComponent("U1", "IC", "QFN", 20, 15, max_z_mm=1.5)],
+        ),
+        enclosure=EnclosureSpec(inner_height_mm=12.0, power_dissipation_w=1.1),
+    )
+    relaxed = execute_design_loop(spec, tmp_path / "relaxed", provider=OfflineTemplateProvider())
+    assert relaxed.passed
+    assert "CD006" in {i.code for i in relaxed.co_design_issues}
+
+    strict = execute_design_loop(
+        spec, tmp_path / "strict", provider=OfflineTemplateProvider(), strict=True
+    )
+    assert not strict.passed
+    assert strict.iterations == 0

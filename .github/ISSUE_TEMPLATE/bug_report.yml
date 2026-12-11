@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in UniChip produced a wrong result, crashed, or failed to sign off.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please include the generated `report.json` when possible —
+        it contains the tool versions, exit codes, and diagnostics needed to reproduce.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The actual behaviour, including the exact command.
+      placeholder: |
+        $ unichip run examples/pwm_led.yaml -o build/demo
+        ... verilator reported FAIL ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: Minimal spec
+      description: The smallest YAML/JSON spec that reproduces the issue.
+      render: yaml
+  - type: textarea
+    id: report
+    attributes:
+      label: Report / diagnostics
+      description: Paste `report.json`, or the relevant lines of `REPORT.md`.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: UniChip version
+      description: Output of `unichip --version`.
+    validations:
+      required: true
+  - type: input
+    id: tools
+    attributes:
+      label: EDA toolchain
+      description: Output of `unichip doctor`.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, macOS, Windows (WSL), Other]

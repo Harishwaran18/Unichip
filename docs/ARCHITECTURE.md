@@ -31,7 +31,8 @@ unichip/
 ├── cli.py                   # argparse CLI: run/validate/doctor/init/export
 ├── spec/
 │   ├── schema.py            # dataclasses + YAML/JSON loader (PyYAML optional)
-│   └── co_design.py         # single-domain + cross-domain validation
+│   ├── co_design.py         # single-domain + cross-domain validation
+│   └── physics.py           # IPC-2221, thermal, mesh and shell volume
 ├── adapters/
 │   ├── base.py              # Diagnostic, VerificationResult, find_tool, run_tool_command
 │   ├── vlsi.py              # RtlStaticAnalyzer, Verilator, Icarus, Yosys, OpenSTA
@@ -83,6 +84,12 @@ Loading:
 | `CD002` | error | `pin_map` references a non-existent silicon port |
 | `CD003` | error | port/net voltage domains differ by > 0.35 V |
 | `CD004` | error | enclosure inner height < standoff + board + tallest component |
+| `CD005` | error | enclosure thermal budget exceeded |
+| `CD006` | warning | thermal margin under 10 °C |
+
+Thermal budget: `ΔT = P / (h·A)` with `h = 5 W/m²K` and `A` the outer surface
+area of the enclosure. `T_internal = T_ambient + ΔT` is compared with
+`max_internal_c`.
 
 Any error short-circuits the run before artifacts are written.
 
@@ -102,6 +109,10 @@ Verification order: static analyzer → Verilator lint → Icarus simulation →
 Notes:
 
 - Verilator runs with `-Wall -Wno-fatal`: warnings are recorded but only errors block sign-off.
+- The static analyzer additionally rejects multiple procedural drivers (`RTL008`)
+  and undriven outputs (`RTL010`), and warns on combinational `case` without
+  `default` (`RTL009`).
+- `--strict` turns every warning from any check into a blocking finding.
 - Yosys metrics (`cell_count`, `chip_area`) are parsed from `stat` output.
 
 ---
@@ -127,10 +138,23 @@ Notes:
 | `ERC003` | erc | net references an unknown component |
 | `ERC004` | erc | component does not declare that pin |
 | `ERC005` | erc | IC without marked decoupling (warning) |
+| `ERC006` | erc | duplicate reference designator |
 | `DRC001` | drc | trace narrower than `min_trace_mm` |
 | `DRC002` | drc | courtyard violates 0.5 mm board-edge clearance |
 | `DRC003` | drc | courtyard collision between two components |
 | `DRC004` | drc | component overlaps a mounting hole |
+| `DRC005` | drc | trace narrower than the IPC-2221 requirement for its current |
+| `DRC006` | drc | less than 0.5 mm of web between two mounting holes |
+
+`DRC005` uses `ipc2221_width_mm(current_a, copper_oz, temp_rise_c)`:
+
+```text
+A[mil²] = (I / (k · ΔT^0.44))^(1/0.725)
+width   = A / (copper_oz · 1.378 mil) · 0.0254 mm
+```
+
+The same function drives the repair rule, so the repaired trace is always at or
+above the computed minimum.
 
 `KiCadCliAdapter` runs `kicad-cli pcb drc --exit-code-violations` when available. `unichip export` wraps Gerber, drill, and placement export.
 
@@ -184,9 +208,11 @@ Deterministic repair rules:
 | Trigger | Action |
 | :--- | :--- |
 | `RTL005` | convert blocking `=` to non-blocking `<=` on the reported line |
+| `RTL008` | not auto-repaired; two drivers need a human decision about intent |
 | `RTL004` | insert missing `end` tokens before `endmodule` |
 | `RTL003` | append `endmodule` |
 | `DRC001` | raise trace width to `min_trace_mm` |
+| `DRC005` | raise trace width to the IPC-2221 minimum, rounded up to 1 µm |
 | `DRC002` | clamp component centers inside the board-edge margin |
 | `DRC003` | push colliding pairs apart along the cheaper axis, then re-clamp |
 | `DRC004` | move components radially away from the mounting hole, then re-clamp |

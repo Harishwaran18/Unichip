@@ -100,3 +100,23 @@ def test_pcb_repair_fixes_all_violations(examples_dir):
 
 def test_pcb_repair_without_pcb_is_noop():
     assert not repair_pcb_spec(HardwareSpec(name="empty"), [])
+
+
+def test_pcb_repair_widens_undersized_current_trace():
+    from unichip.spec.schema import PcbComponent, PcbNet, PcbSpec
+
+    spec = HardwareSpec(
+        name="current",
+        pcb=PcbSpec(
+            board_width_mm=40,
+            board_height_mm=30,
+            components=[PcbComponent("U1", "IC", "QFN", 20, 15, width_mm=4, height_mm=4)],
+            nets=[PcbNet("PWR", ["U1.1", "U1.2"], trace_width_mm=0.25, current_a=2.0)],
+        ),
+    )
+    diagnostics = PcbNetlistVerifier().verify(spec.pcb).diagnostics
+    assert "DRC005" in {d.code for d in diagnostics}
+
+    assert repair_pcb_spec(spec, diagnostics) is True
+    assert spec.pcb.nets[0].trace_width_mm == 0.782
+    assert PcbNetlistVerifier().verify(spec.pcb).passed

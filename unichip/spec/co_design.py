@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from unichip.spec.physics import enclosure_surface_area_mm2, thermal_rise_c
 from unichip.spec.schema import HardwareSpec
 
 
@@ -149,5 +150,34 @@ def validate_co_design(spec: HardwareSpec) -> list[CoDesignIssue]:
                     f"Enclosure inner_height_mm ({enc.inner_height_mm}mm) is smaller than stacked PCB + components ({required_height:.2f}mm).",
                 )
             )
+
+        if enc.power_dissipation_w > 0:
+            margin = enc.wall_thickness_mm + enc.clearance_mm
+            outer_w = spec.pcb.board_width_mm + 2 * margin
+            outer_d = spec.pcb.board_height_mm + 2 * margin
+            outer_h = enc.inner_height_mm + enc.wall_thickness_mm
+            area = enclosure_surface_area_mm2(outer_w, outer_d, outer_h)
+            rise = thermal_rise_c(enc.power_dissipation_w, area)
+            internal = enc.ambient_c + rise
+            if internal > enc.max_internal_c:
+                issues.append(
+                    CoDesignIssue(
+                        "error",
+                        "co_design",
+                        "CD005",
+                        f"Thermal budget exceeded: {enc.power_dissipation_w}W in a {area / 100:.1f}cm2 enclosure "
+                        f"gives ~{internal:.1f}C internal (limit {enc.max_internal_c:.0f}C).",
+                    )
+                )
+            elif internal > enc.max_internal_c - 10:
+                issues.append(
+                    CoDesignIssue(
+                        "warning",
+                        "co_design",
+                        "CD006",
+                        f"Thermal margin is thin: ~{internal:.1f}C internal vs {enc.max_internal_c:.0f}C limit. "
+                        "Add ventilation or a heatsink.",
+                    )
+                )
 
     return issues

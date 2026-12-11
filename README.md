@@ -9,11 +9,11 @@
 [![CI](https://github.com/Harishwaran18/Unichip/actions/workflows/ci.yml/badge.svg)](https://github.com/Harishwaran18/Unichip/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)](tests)
+[![Tests](https://img.shields.io/badge/tests-90%20passing-brightgreen.svg)](tests)
 [![Domains](https://img.shields.io/badge/Domains-VLSI%20%7C%20PCB%20%7C%203D%20CAD-8A2BE2.svg)](#the-three-unified-engines)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Quickstart](#-quickstart) • [How It Works](#-how-it-works) • [Engines](#-the-three-unified-engines) • [CLI](#-cli-reference) • [Examples](#-example-designs) • [Architecture](docs/ARCHITECTURE.md) • [Contributing](#-contributing)
+[Quickstart](#-quickstart) • [How It Works](#-how-it-works) • [Engines](#-the-three-unified-engines) • [Verification](#-verification-matrix) • [Benchmarks](#-benchmarks) • [CLI](#-cli-reference) • [Architecture](docs/ARCHITECTURE.md) • [Verification Matrix](docs/verification.md) • [Roadmap](ROADMAP.md) • [Contributing](#-contributing)
 
 </div>
 
@@ -51,32 +51,38 @@ cd my_chip
 unichip run hardware.yaml -o build
 ```
 
-Real output from `unichip run examples/pwm_led.yaml` on a machine with Verilator, Icarus Verilog, and Yosys installed:
+Real output from `unichip run examples/pwm_led.yaml -o build/pwm_led` on a machine with Verilator, Icarus Verilog, Yosys, and CadQuery installed:
 
 ```text
 UniChip sign-off — pwm_led
 ============================================================
-  [PASS] rtl_static_analyzer    lint    lines=23, modules=1
+  [PASS] rtl_static_analyzer    lint    lines=23, modules=1, always_blocks=1
   [PASS] verilator              lint
   [PASS] iverilog               sim
-  [PASS] yosys                  synth   cell_count=87
-  [PASS] pcb_netlist_verifier   drc     components=5, nets=8, board_area_mm2=1200.0
+  [PASS] yosys                  synth   cell_count=66
+  [PASS] pcb_netlist_verifier   drc     components=5, nets=8, board_area_mm2=1200.0, max_required_trace_mm=0.15
   [SKIP] kicad-cli              drc
-  [PASS] cad3d_verifier         cad3d   triangles=68, boundary_edges=0, size_x_mm=46.0, size_y_mm=36.0, size_z_mm=14.0
-  [SKIP] cadquery               cad3d
+  [PASS] cad3d_verifier         cad3d   triangles=68, boundary_edges=0, size_x_mm=46.0, size_y_mm=36.0,
+                                        size_z_mm=14.0, volume_mm3=7056.0, expected_volume_mm3=7056.0, volume_error_pct=0.0
+  [PASS] cadquery               cad3d
 ------------------------------------------------------------
-  iterations=1  provider=offline-template  checks=6  skipped=2  duration=0.15s
+  iterations=1  provider=offline-template  checks=7  skipped=1  duration=3.44s
   verdict: PASS
 
   artifacts:
-   - rtl                build/silicon/pwm_led.sv
-   - testbench          build/silicon/tb_pwm_led.sv
-   - sdc                build/silicon/pwm_led.sdc
-   - pcb                build/pcb/pwm_led.kicad_pcb
-   - bom                build/pcb/pwm_led.bom.csv
-   - stl                build/cad/pwm_led_enclosure.stl
-   - cadquery_script    build/cad/pwm_led_enclosure.py
-  full report: build/REPORT.md
+   - rtl                build/pwm_led/silicon/pwm_led.sv
+   - testbench          build/pwm_led/silicon/tb_pwm_led.sv
+   - sdc                build/pwm_led/silicon/pwm_led.sdc
+   - sta_script         build/pwm_led/silicon/pwm_led.sta.tcl
+   - pcb                build/pwm_led/pcb/pwm_led.kicad_pcb
+   - netlist            build/pwm_led/pcb/pwm_led.netlist.json
+   - bom                build/pwm_led/pcb/pwm_led.bom.csv
+   - pick_and_place     build/pwm_led/pcb/pwm_led.pos.csv
+   - pinout             build/pwm_led/pcb/pwm_led.pinout.md
+   - cadquery_script    build/pwm_led/cad/pwm_led_enclosure.py
+   - stl                build/pwm_led/cad/pwm_led_enclosure.stl
+   - enclosure_notes    build/pwm_led/cad/pwm_led_enclosure.md
+  full report: build/pwm_led/REPORT.md
 ```
 
 Missing tools are reported as **SKIPPED**, never faked. The pure-Python pre-flight checks (RTL structure, ERC/DRC, STL manifold) always run, so UniChip is useful on a bare laptop and strict on a full EDA workstation.
@@ -117,17 +123,17 @@ The loop is bounded (`--max-iterations`, default 4) and every iteration is recor
 - Deterministic SystemVerilog templates: `pwm_ctrl`, `alu`, `uart_tx`, `spi_master`, plus a generic registered-output fallback and a `custom` LLM mode.
 - Self-checking testbenches generated with real assertions (`$fatal` on mismatch).
 - SDC constraints and an OpenSTA sign-off script (`--liberty` / `UNICHIP_LIBERTY`).
-- Verification: `rtl_static_analyzer` (structure, port/spec match, blocking-assignment detection), `verilator --lint-only -Wall`, `iverilog` + `vvp`, `yosys` with cell/area metrics, `OpenSTA` when a Liberty file is supplied.
+- Verification: `rtl_static_analyzer` (module/port conformance, blocking assignments in clocked logic, multiple drivers, latch-prone `case`, undriven outputs), `verilator --lint-only -Wall`, `iverilog` + `vvp`, `yosys` with cell/area metrics, `OpenSTA` when a Liberty file is supplied.
 
 ### 2. 🔌 PCB Engine — `Spec → netlist → KiCad board`
 - Code-first s-expression `.kicad_pcb` generation: Edge.Cuts outline, placed footprints, pads with net assignments, mounting holes.
-- Deterministic ERC/DRC pre-flight: floating nets, unknown components/pins, missing decoupling, board-edge violations, courtyard collisions, mounting-hole overlaps.
+- Deterministic ERC/DRC pre-flight: floating nets, unknown components/pins, duplicate references, missing decoupling, board-edge violations, courtyard collisions, mounting-hole overlaps, drill-to-drill web, and **IPC-2221 trace sizing from the current each net carries**.
 - Manufacturing data: `kicad-cli` Gerber/drill/placement export (`unichip export`), BOM, pick-and-place CSV, chip-to-board pinout map.
 
 ### 3. 🧊 3D Mechanical Engine — `Spec → enclosure`
 - Parametric **CadQuery** script (open-top shell, wall/floor thickness, mounting holes, ventilation slots) exporting STEP/STL.
 - Dependency-free **watertight STL** generator (68-triangle closed 2-manifold) so geometry can be verified without a CAD kernel.
-- Checks: closed-manifold validation, outer footprint ≥ board + wall + clearance, vertical stack headroom.
+- Checks: closed-manifold validation, outer footprint ≥ board + wall + clearance, vertical stack headroom, and **mesh volume against the analytic shell volume** (divergence theorem, 2% tolerance).
 
 ---
 
@@ -135,17 +141,55 @@ The loop is bounded (`--max-iterations`, default 4) and every iteration is recor
 
 | Check | Tool | What it proves | When the tool is missing |
 | :--- | :--- | :--- | :--- |
-| RTL structure & spec conformance | built-in analyzer | module/ports match spec, no blocking assignments in clocked logic | always runs |
+| RTL structure & spec conformance | built-in analyzer | module/ports match spec, no blocking assignments in clocked logic, one driver per signal, no latch-prone `case`, every output driven | always runs |
 | RTL lint | `verilator -Wall` | width, unused, style, syntax issues | SKIPPED |
 | Functional simulation | `iverilog` + `vvp` | self-checking testbench passes | SKIPPED |
 | Synthesis + PPA metrics | `yosys` | design synthesizes; cell count/area reported | SKIPPED |
 | Static timing | `OpenSTA` | WNS/TNS on a gate-level netlist | SKIPPED unless `--liberty` |
 | Electrical rule check | built-in ERC | every net has ≥2 valid pins; no floating nets | always runs |
-| Layout rule check | built-in DRC | edge clearance, courtyard collisions, hole overlap, trace width | always runs |
+| Layout rule check | built-in DRC | edge clearance, courtyard collisions, hole overlap, trace width, drill web | always runs |
+| Current capacity | built-in DRC | trace width ≥ IPC-2221 minimum for its current, copper weight, and allowed rise | always runs |
+| Thermal budget | Co-Design Bus | enclosure surface area vs dissipation, internal temperature estimate | always runs |
 | PCB DRC | `kicad-cli` | KiCad's own rule deck | SKIPPED |
 | Analog netlist sanity | built-in SPICE checker | `.end` present, ground reference exists | always runs |
 | Enclosure manifold | built-in STL verifier | closed 2-manifold, correct envelope | always runs |
+| Enclosure volume | built-in STL verifier | mesh volume equals the analytic shell volume | always runs |
 | B-Rep export | `cadquery` | STEP/STL produced by a real CAD kernel | SKIPPED |
+
+---
+
+## 📊 Benchmarks
+
+`make bench` runs every example through the full loop and writes
+[`benchmarks/results.md`](benchmarks/results.md) and `results.json`. The table
+below is the checked-in snapshot, produced with the offline provider:
+
+| Design | Verdict | Iters | Seconds | Yosys cells | Parts | Nets | IPC width (mm) | STL volume (mm³) | Volume err (%) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| pcb_repair_demo | PASS | 2 | 0.00 | — | 5 | 5 | — | — | — |
+| power_rail_2a | PASS | 2 | 0.19 | 1 | 2 | 2 | 0.781 | — | — |
+| pwm_led | PASS | 1 | 3.59 | 66 | 5 | 8 | 0.15 | 7056.0 | 0.0 |
+| spi_sensor_hub | PASS | 1 | 2.14 | 170 | 3 | 8 | 0.15 | 7702.0 | 0.0 |
+| uart_console | PASS | 1 | 0.21 | 164 | — | — | — | — | — |
+
+A dash means the check did not run for that design (no PCB, no enclosure, or no
+current declared). Numbers are parsed from tool output or computed by
+`unichip/spec/physics.py`; none are hard-coded.
+
+---
+
+## 🐳 Reproducible Environment
+
+The container pins the open EDA toolchain (Verilator, Icarus, Yosys) so a
+result reproduces on any machine:
+
+```bash
+docker build -t unichip:dev .
+docker run --rm -v "$PWD:/work" -w /work unichip:dev run examples/pwm_led.yaml -o build/pwm_led
+```
+
+Add `--build-arg WITH_CADQUERY=1` for the STEP/STL kernel. `pre-commit install`
+runs ruff plus YAML/JSON and whitespace checks before each commit.
 
 ---
 
@@ -153,7 +197,7 @@ The loop is bounded (`--max-iterations`, default 4) and every iteration is recor
 
 ```text
 unichip run <spec.yaml> [-o DIR] [--max-iterations N] [--provider auto|offline|openai|anthropic]
-                        [--liberty FILE] [--json]
+                        [--liberty FILE] [--strict] [--json]
 unichip validate <spec.yaml> [--json]
 unichip doctor
 unichip init [DIR] [--force]
@@ -162,6 +206,7 @@ unichip --version
 ```
 
 - `run` exits `0` only when every executed check passes.
+- `--strict` promotes warnings to blocking findings, so only a zero-warning run signs off.
 - `validate` performs Co-Design Bus checks without generating artifacts.
 - `doctor` prints the toolchain status table.
 - `export` wraps `kicad-cli` for Gerbers, drill files, and placement data.
@@ -178,6 +223,7 @@ LLM providers are optional and dependency-free. `auto` uses `ANTHROPIC_API_KEY` 
 | [`examples/uart_console.yaml`](examples/uart_console.yaml) | Silicon-only UART transmitter |
 | [`examples/spi_sensor_hub.yaml`](examples/spi_sensor_hub.yaml) | SPI master + board + enclosure with pin-map sync |
 | [`examples/pcb_repair_demo.yaml`](examples/pcb_repair_demo.yaml) | Intentionally broken board that the repair loop fixes in 2 iterations |
+| [`examples/power_rail_2a.yaml`](examples/power_rail_2a.yaml) | 2 A rail declared at 0.25 mm; the loop widens it to 0.782 mm per IPC-2221 |
 
 ```bash
 for spec in examples/*.yaml; do unichip run "$spec" -o "build/$(basename "$spec" .yaml)"; done
@@ -202,15 +248,19 @@ print(report.to_markdown())
 
 ```text
 unichip/
-├── spec/            # HardwareSpec schema + Co-Design Bus validator
+├── spec/            # HardwareSpec schema, Co-Design Bus, physics.py
 ├── adapters/        # Verilator, Icarus, Yosys, OpenSTA, KiCad, ngspice, STL
 ├── generators/      # RTL/TB/SDC, KiCad PCB/BOM, CadQuery/STL
 ├── engine/          # Generate → Verify → Repair loop + repair rules
 ├── providers/       # OpenAI / Anthropic / offline template providers
 └── cli.py           # `unichip` command line
 examples/            # Runnable hardware specifications
-tests/               # 65 unit + integration tests
+tests/               # 90 unit + integration tests
+scripts/benchmark.py # Reproducible PPA table
+benchmarks/          # Checked-in results.md / results.json
 docs/ARCHITECTURE.md # Technical blueprint
+docs/verification.md # Every diagnostic code and its source
+Dockerfile           # Pinned open EDA toolchain
 ```
 
 ---
@@ -246,8 +296,10 @@ Contributions are welcome across silicon, PCB, CAD, agents, and docs. Read [CONT
 
 ```bash
 make dev
+pre-commit install   # optional, runs ruff + hygiene hooks
 make lint
 make test
+make bench           # refresh benchmarks/results.md
 ```
 
 Two project rules matter most:

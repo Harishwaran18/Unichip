@@ -1,0 +1,67 @@
+[
+  {
+    "design": "pcb_repair_demo",
+    "verdict": "PASS",
+    "iterations": 2,
+    "duration_s": 0.0,
+    "cells": null,
+    "chip_area": null,
+    "components": 5,
+    "nets": 5,
+    "required_trace_mm": null,
+    "stl_volume_mm3": null,
+    "volume_error_pct": null
+  },
+  {
+    "design": "power_rail_2a",
+    "verdict": "PASS",
+    "iterations": 2,
+    "duration_s": 0.19,
+    "cells": 1,
+    "chip_area": null,
+    "components": 2,
+    "nets": 2,
+    "required_trace_mm": 0.781,
+    "stl_volume_mm3": null,
+    "volume_error_pct": null
+  },
+  {
+    "design": "pwm_led",
+    "verdict": "PASS",
+    "iterations": 1,
+    "duration_s": 3.59,
+    "cells": 66,
+    "chip_area": null,
+    "components": 5,
+    "nets": 8,
+    "required_trace_mm": 0.15,
+    "stl_volume_mm3": 7056.0,
+    "volume_error_pct": 0.0
+  },
+  {
+    "design": "spi_sensor_hub",
+    "verdict": "PASS",
+    "iterations": 1,
+    "duration_s": 2.14,
+    "cells": 170,
+    "chip_area": null,
+    "components": 3,
+    "nets": 8,
+    "required_trace_mm": 0.15,
+    "stl_volume_mm3": 7702.0,
+    "volume_error_pct": 0.0
+  },
+  {
+    "design": "uart_console",
+    "verdict": "PASS",
+    "iterations": 1,
+    "duration_s": 0.21,
+    "cells": 164,
+    "chip_area": null,
+    "components": null,
+    "nets": null,
+    "required_trace_mm": null,
+    "stl_volume_mm3": null,
+    "volume_error_pct": null
+  }
+]

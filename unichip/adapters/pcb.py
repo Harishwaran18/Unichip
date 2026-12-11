@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 from unichip.adapters.base import Diagnostic, VerificationResult, find_tool, run_tool_command
+from unichip.spec.physics import ipc2221_width_mm
 from unichip.spec.schema import PcbSpec
 
 
@@ -17,6 +18,21 @@ class PcbNetlistVerifier:
 
         # 1. Check all net nodes reference valid component.pin
         comp_by_ref = {c.ref: c for c in pcb.components}
+        seen_refs: set[str] = set()
+        for comp in pcb.components:
+            if comp.ref in seen_refs:
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        stage="erc",
+                        code="ERC006",
+                        message=f"Duplicate component reference designator '{comp.ref}'.",
+                        suggestion="Every component must have a unique reference.",
+                    )
+                )
+            seen_refs.add(comp.ref)
+
+        required_widths: list[float] = []
         for net in pcb.nets:
             if len(net.nodes) < 2:
                 diagnostics.append(
@@ -38,6 +54,25 @@ class PcbNetlistVerifier:
                         suggestion=f"Increase trace_width_mm on '{net.name}' to >= {pcb.min_trace_mm}mm.",
                     )
                 )
+            if net.current_a > 0:
+                required = max(
+                    pcb.min_trace_mm,
+                    ipc2221_width_mm(net.current_a, net.copper_oz, net.temp_rise_c),
+                )
+                required_widths.append(required)
+                if net.trace_width_mm + 1e-9 < required:
+                    diagnostics.append(
+                        Diagnostic(
+                            severity="error",
+                            stage="drc",
+                            code="DRC005",
+                            message=(
+                                f"Net '{net.name}' carries {net.current_a}A but is {net.trace_width_mm:.2f}mm wide; "
+                                f"IPC-2221 requires {required:.2f}mm at {net.temp_rise_c:.0f}C rise on {net.copper_oz}oz copper."
+                            ),
+                            suggestion=f"Increase trace_width_mm on '{net.name}' to at least {required:.2f}mm.",
+                        )
+                    )
             for node in net.nodes:
                 if "." not in node:
                     diagnostics.append(
@@ -133,6 +168,25 @@ class PcbNetlistVerifier:
                         )
                     )
 
+        # 4. Drill-to-drill clearance between mounting holes
+        for i in range(len(pcb.mounting_holes)):
+            for j in range(i + 1, len(pcb.mounting_holes)):
+                a, b = pcb.mounting_holes[i], pcb.mounting_holes[j]
+                gap = math.hypot(a.x_mm - b.x_mm, a.y_mm - b.y_mm) - (a.drill_mm + b.drill_mm) / 2.0
+                if gap < 0.5:
+                    diagnostics.append(
+                        Diagnostic(
+                            severity="error",
+                            stage="drc",
+                            code="DRC006",
+                            message=(
+                                f"Mounting holes at ({a.x_mm}, {a.y_mm}) and ({b.x_mm}, {b.y_mm}) "
+                                f"leave only {gap:.2f}mm of web (0.5mm minimum)."
+                            ),
+                            suggestion="Separate the mounting holes or reduce the drill diameter.",
+                        )
+                    )
+
         passed = not any(d.severity == "error" for d in diagnostics)
         return VerificationResult(
             tool_name="pcb_netlist_verifier",
@@ -145,6 +199,7 @@ class PcbNetlistVerifier:
                 "components": len(pcb.components),
                 "nets": len(pcb.nets),
                 "board_area_mm2": round(pcb.board_width_mm * pcb.board_height_mm, 2),
+                "max_required_trace_mm": round(max(required_widths, default=0.0), 3),
             },
         )
 

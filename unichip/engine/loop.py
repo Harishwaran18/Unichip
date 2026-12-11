@@ -230,6 +230,7 @@ def execute_design_loop(
     provider_name: str = "auto",
     provider: LLMProvider | None = None,
     liberty_path: str | None = None,
+    strict: bool = False,
 ) -> DesignRunReport:
     """Execute full Generate -> Verify -> Auto-Repair loop and write sign-off reports."""
     started = time.monotonic()
@@ -238,14 +239,20 @@ def execute_design_loop(
     active_provider = provider or select_provider(provider_name)
     co_issues = validate_co_design(spec)
 
-    if any(i.severity == "error" for i in co_issues):
+    blocking_issues = [
+        i for i in co_issues if i.severity == "error" or (strict and i.severity == "warning")
+    ]
+    if blocking_issues:
+        note = "Co-design validation failed; artifact generation skipped."
+        if strict and not any(i.severity == "error" for i in co_issues):
+            note = "Strict mode: co-design warning(s) block sign-off."
         report = DesignRunReport(
             project_name=spec.name,
             passed=False,
             iterations=0,
             provider=active_provider.name,
             co_design_issues=co_issues,
-            notes=["Co-design validation failed; artifact generation skipped."],
+            notes=[note],
             duration_s=time.monotonic() - started,
             generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         )
@@ -262,6 +269,11 @@ def execute_design_loop(
         results = run_verification_suite(spec, artifacts, liberty_path)
         failed = [r for r in results if r.tool_available and not r.passed]
         if not failed:
+            if strict:
+                warnings = [d for r in results for d in r.diagnostics if d.severity == "warning"]
+                if warnings:
+                    notes.append(f"Strict mode: {len(warnings)} warning(s) block sign-off.")
+                    break
             passed = True
             break
 
@@ -279,7 +291,11 @@ def execute_design_loop(
             artifacts.update(generate_pcb_artifacts(spec.pcb, spec.name, out_dir))
             repaired = True
 
-        if not repaired:
+        if repaired:
+            notes.append(
+                f"Iteration {iteration}: repaired {len(failed)} failing check(s) and re-verified."
+            )
+        else:
             notes.append(f"Iteration {iteration}: no applicable automatic repair; stopping.")
             break
 

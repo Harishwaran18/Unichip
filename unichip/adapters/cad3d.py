@@ -7,6 +7,8 @@ from collections import Counter
 from pathlib import Path
 
 from unichip.adapters.base import Diagnostic, VerificationResult, run_tool_command
+from unichip.generators.cad3d import enclosure_dimensions
+from unichip.spec.physics import mesh_volume_mm3, relative_error, shell_volume_mm3
 from unichip.spec.schema import EnclosureSpec, PcbSpec
 
 
@@ -57,6 +59,7 @@ def verify_stl_watertight(stl_path: Path) -> tuple[bool, dict[str, float | int],
         "size_x_mm": round(max(xs) - min(xs), 3),
         "size_y_mm": round(max(ys) - min(ys), 3),
         "size_z_mm": round(max(zs) - min(zs), 3),
+        "volume_mm3": round(abs(mesh_volume_mm3(triangles)), 3),
     }
     if boundary_edges > 0:
         return False, metrics, f"Mesh is not watertight ({boundary_edges} open boundary edges)."
@@ -105,6 +108,28 @@ class Cad3DVerifier:
                             f"Enclosure outer footprint ({metrics['size_x_mm']}x{metrics['size_y_mm']}mm) "
                             f"is smaller than required ({min_outer_x:.2f}x{min_outer_y:.2f}mm)."
                         ),
+                    )
+                )
+
+            dims = enclosure_dimensions(pcb, enclosure)
+            expected = shell_volume_mm3(
+                dims["outer_w"], dims["outer_d"], dims["outer_h"], dims["wall"]
+            )
+            err = relative_error(expected, float(metrics["volume_mm3"]))
+            metrics["expected_volume_mm3"] = round(expected, 3)
+            metrics["volume_error_pct"] = round(err * 100.0, 3)
+            if err > 0.02:
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        stage="cad3d",
+                        code="CAD003",
+                        file=str(stl_path),
+                        message=(
+                            f"Enclosure volume {metrics['volume_mm3']:.1f}mm3 differs from the analytic "
+                            f"shell volume {expected:.1f}mm3 by {err * 100:.2f}%."
+                        ),
+                        suggestion="Regenerate the STL; a mismatch means walls or cavity are inconsistent.",
                     )
                 )
 

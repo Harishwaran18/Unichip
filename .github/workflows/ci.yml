@@ -20,9 +20,9 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip ruff
       - name: Ruff lint
-        run: ruff check unichip tests
+        run: ruff check unichip tests scripts
       - name: Ruff format check
-        run: ruff format --check unichip tests
+        run: ruff format --check unichip tests scripts
 
   test:
     runs-on: ubuntu-latest
@@ -69,10 +69,15 @@ jobs:
             unichip run "$spec" -o "build/$(basename "$spec" .yaml)"
             echo "::endgroup::"
           done
+      - name: Benchmark every example
+        run: python scripts/benchmark.py --out build/bench
+
       - name: Upload sign-off reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unichip-reports
-          path: build/**/REPORT.md
+          path: |
+            build/**/REPORT.md
+            benchmarks/results.md
           if-no-files-found: warn

@@ -67,6 +67,87 @@ def parse_iverilog_output(output: str) -> list[Diagnostic]:
     return diagnostics
 
 
+_ASSIGN_LHS_RE = re.compile(r"([A-Za-z_]\w*)\s*(?:<=|=(?!=))")
+_NON_SIGNAL_WORDS = {
+    "if",
+    "else",
+    "case",
+    "casez",
+    "casex",
+    "endcase",
+    "begin",
+    "end",
+    "for",
+    "while",
+    "repeat",
+    "assign",
+    "always",
+    "always_ff",
+    "always_comb",
+    "always_latch",
+    "localparam",
+    "parameter",
+    "return",
+}
+
+
+def _always_blocks(code_lines: list[str]) -> list[tuple[int, int]]:
+    """Return (start_line, end_line) index pairs for each always block."""
+    blocks: list[tuple[int, int]] = []
+    index = 0
+    while index < len(code_lines):
+        if re.search(r"\balways(?:_ff|_comb|_latch)?\b", code_lines[index]):
+            start = index
+            depth = 0
+            seen_begin = False
+            cursor = index
+            while cursor < len(code_lines):
+                depth += len(re.findall(r"\bbegin\b", code_lines[cursor]))
+                depth -= len(re.findall(r"\bend\b", code_lines[cursor]))
+                if re.search(r"\bbegin\b", code_lines[cursor]):
+                    seen_begin = True
+                if seen_begin and depth <= 0:
+                    break
+                if not seen_begin and ";" in code_lines[cursor]:
+                    break
+                cursor += 1
+            blocks.append((start, min(cursor, len(code_lines) - 1)))
+            index = cursor + 1
+        else:
+            index += 1
+    return blocks
+
+
+def _block_assignments(block_lines: list[str]) -> set[str]:
+    """Signals assigned inside one always block (conservative, statement-anchored)."""
+    assigned: set[str] = set()
+    for line in block_lines:
+        code = re.sub(r"//.*$", "", line)
+        if re.search(r"\b(?:for|while|repeat)\b", code):
+            continue
+        for match in _ASSIGN_LHS_RE.finditer(code):
+            name = match.group(1)
+            if name not in _NON_SIGNAL_WORDS:
+                assigned.add(name)
+    return assigned
+
+
+def _declared_outputs(joined: str) -> set[str]:
+    """Output port names from ANSI or non-ANSI declarations."""
+    names: set[str] = set()
+    for match in re.finditer(r"\boutput\b", joined):
+        tail = joined[match.end() :]
+        stop = re.search(r"[;)]|\b(?:input|output|inout)\b", tail)
+        decl = tail[: stop.start()] if stop else tail
+        decl = re.sub(r"\b(?:logic|wire|reg|signed|unsigned|var)\b", " ", decl)
+        decl = re.sub(r"\[[^\]]*\]", " ", decl)
+        for part in decl.split(","):
+            token = part.strip().split()[-1] if part.strip() else ""
+            if re.fullmatch(r"[A-Za-z_]\w*", token):
+                names.add(token)
+    return names
+
+
 class RtlStaticAnalyzer:
     """Pure-Python deterministic RTL pre-flight checker against SiliconSpec."""
 
@@ -192,6 +273,69 @@ class RtlStaticAnalyzer:
                         )
                     )
 
+        # Structural checks: multi-driver, latch-prone case, undriven outputs
+        blocks = _always_blocks(code_lines)
+        drivers: dict[str, list[int]] = {}
+        for start, end in blocks:
+            for signal in _block_assignments(code_lines[start : end + 1]):
+                drivers.setdefault(signal, []).append(start + 1)
+        for signal, driver_lines in drivers.items():
+            if len(driver_lines) > 1:
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        stage="lint",
+                        code="RTL008",
+                        file=str(rtl_path),
+                        line=driver_lines[1],
+                        message=f"Signal '{signal}' is driven from {len(driver_lines)} always blocks (lines {driver_lines}).",
+                        suggestion="Drive each signal from exactly one always block; merge the logic.",
+                    )
+                )
+
+        for start, end in blocks:
+            header = code_lines[start]
+            if not re.search(r"\balways_comb\b|\balways\s*@\s*\*", header):
+                continue
+            block_text = "\n".join(code_lines[start : end + 1])
+            if "endcase" in block_text and not re.search(r"\bdefault\b\s*:", block_text):
+                diagnostics.append(
+                    Diagnostic(
+                        severity="warning",
+                        stage="lint",
+                        code="RTL009",
+                        file=str(rtl_path),
+                        line=start + 1,
+                        message="Combinational 'case' has no 'default' branch; an uncovered value infers a latch.",
+                        suggestion="Add a 'default' assignment to every combinational case statement.",
+                    )
+                )
+
+        for output_name in sorted(_declared_outputs(joined)):
+            driven = re.search(rf"\b{re.escape(output_name)}\s*(?:<=|=(?!=))", joined) or re.search(
+                rf"\bassign\s+{re.escape(output_name)}\b", joined
+            )
+            if not driven:
+                decl_line = next(
+                    (
+                        idx
+                        for idx, line in enumerate(code_lines, 1)
+                        if re.search(rf"\boutput\b[^;]*\b{re.escape(output_name)}\b", line)
+                    ),
+                    None,
+                )
+                diagnostics.append(
+                    Diagnostic(
+                        severity="error",
+                        stage="lint",
+                        code="RTL010",
+                        file=str(rtl_path),
+                        line=decl_line,
+                        message=f"Output port '{output_name}' is declared but never driven.",
+                        suggestion=f"Assign '{output_name}' in an always block or with a continuous assign.",
+                    )
+                )
+
         passed = not any(d.severity == "error" for d in diagnostics)
         return VerificationResult(
             tool_name="rtl_static_analyzer",
@@ -200,7 +344,11 @@ class RtlStaticAnalyzer:
             passed=passed,
             return_code=0 if passed else 1,
             diagnostics=diagnostics,
-            metrics={"lines": len(lines), "modules": len(module_matches)},
+            metrics={
+                "lines": len(lines),
+                "modules": len(module_matches),
+                "always_blocks": len(blocks),
+            },
         )
 
 

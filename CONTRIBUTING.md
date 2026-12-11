@@ -28,6 +28,20 @@ unichip doctor          # shows what is available
 make lint               # ruff check + format check
 make test               # pytest
 make run                # run every example into build/
+make bench              # refresh benchmarks/results.md
+```
+
+Optional pre-commit hooks (ruff, YAML/JSON validity, whitespace, large files):
+
+```bash
+pre-commit install
+```
+
+No local toolchain? Build the pinned container:
+
+```bash
+docker build -t unichip:dev .
+docker run --rm -it -v "$PWD:/work" -w /work unichip:dev bash
 ```
 
 Tests that need EDA binaries skip automatically when the binaries are absent, so a bare environment still runs the full static suite.
@@ -40,6 +54,9 @@ Tests that need EDA binaries skip automatically when the binaries are absent, so
 - **Tested**: new behaviour comes with a test in `tests/`. Tests must exercise real code paths — no mocks of the tool under test.
 - **Honest**: adapters report the real exit code and parsed diagnostics. Never hard-code a passing metric or swallow a tool failure.
 - **Reproducible**: pin tool flags and versions when adding a benchmark or example.
+- **Physics over heuristics**: a numeric rule needs a published source. Put the
+  equation in `unichip/spec/physics.py`, unit-test it against a known reference
+  point, and cite the standard in the docstring.
 
 ---
 
@@ -82,6 +99,19 @@ Then register it in `unichip/adapters/__init__.py` and call it from `run_verific
 
 ---
 
+## 🔬 Adding a verification rule
+
+1. Choose the next free code in its family (`RTL0xx`, `ERC0xx`, `DRC0xx`,
+   `CD0xx`, `CAD00x`) and add it to `docs/verification.md`.
+2. Emit a `Diagnostic` with `severity`, `stage`, `code`, `message`, and a
+   `suggestion` that names the field to change.
+3. If the rule is deterministic, add the matching repair in
+   `unichip/engine/repair.py` and prove the loop converges in a test.
+4. Add a positive and a negative test. Negative tests must assert the code,
+   not just `passed is False`.
+
+---
+
 ## 📐 Engineering standards
 
 - **Zero unverified claims.** A check either ran and passed, ran and failed, or was skipped — never "assumed passing".
@@ -95,7 +125,7 @@ Then register it in `unichip/adapters/__init__.py` and call it from `run_verific
 ## 🔁 Pull request checklist
 
 - [ ] `make lint` passes
-- [ ] `make test` passes
+- [ ] `make test` passes (currently 90 tests)
 - [ ] New behaviour is covered by a test
 - [ ] `unichip run examples/<your>.yaml` produces a clean report (if you added a spec)
 - [ ] Docs updated when user-facing behaviour changes
