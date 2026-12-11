@@ -265,6 +265,4 @@ Apache License 2.0 with explicit patent protection — see [LICENSE](LICENSE).
 
 **Chip design shouldn't belong to a closed club.**
 
-⭐ Star the repo if you believe in open, autonomous hardware engineering.
-
 </div>
