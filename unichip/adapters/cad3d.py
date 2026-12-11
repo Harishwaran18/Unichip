@@ -124,6 +124,7 @@ class CadQueryAdapter:
     """Execute a CadQuery Python script if `cadquery` is installed."""
 
     def run_script(self, script_path: Path) -> VerificationResult:
+        script_path = script_path.resolve()
         try:
             import cadquery  # type: ignore  # noqa: F401
         except ImportError:

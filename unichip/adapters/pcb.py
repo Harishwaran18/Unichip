@@ -153,6 +153,7 @@ class KiCadCliAdapter:
     """Adapter for `kicad-cli` ERC and DRC checks when KiCad >= 7 is installed."""
 
     def verify_pcb(self, kicad_pcb_path: Path) -> VerificationResult:
+        kicad_pcb_path = kicad_pcb_path.resolve()
         exe = find_tool("kicad-cli")
         if exe is None:
             return VerificationResult(

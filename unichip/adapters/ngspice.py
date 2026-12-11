@@ -72,6 +72,7 @@ class NgspiceAdapter:
     """Adapter for `ngspice -b` batch analog simulation."""
 
     def verify(self, spice_path: Path) -> VerificationResult:
+        spice_path = spice_path.resolve()
         exe = find_tool("ngspice")
         if exe is None:
             return VerificationResult(
